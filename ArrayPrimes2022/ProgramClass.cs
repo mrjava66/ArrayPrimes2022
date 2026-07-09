@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Configuration;
 using System.Reflection;
 using ArrayPrimes2022.Sieve;
@@ -102,6 +103,7 @@ internal static class ProgramClass
     ];
 
     private static readonly TimeSpan GetPreviousWorkCadence = new(1, 0, 0);
+    private static readonly Lock GetPreviousWorkTimeLock = new();
     private static DateTime _getPreviousWorkTime = DateTime.Now + GetPreviousWorkCadence;
     private static readonly CpuSieveBackend CpuSieveBackendInstance = new CpuSieveBackend(Two28);
     private static readonly ComputeSharpSieveBackend ComputeSharpSieveBackendInstance = new ComputeSharpSieveBackend();
@@ -386,6 +388,7 @@ internal static class ProgramClass
     /// <returns>A dictionary mapping completed block numbers to <see langword="true"/>.</returns>
     private static Dictionary<uint, bool> LoadCompletedBlocks()
     {
+        var start = DateTime.Now;
         var xd = new Dictionary<uint, bool> { { 0, true } };
 
         if (!_getPreviousWork)
@@ -393,6 +396,82 @@ internal static class ProgramClass
             Console.WriteLine($"Found Existing work. Files={xd.Count}. Not looking. {DateTime.Now}");
             return xd;
         }
+
+        /*
+// 0. Set up a concurrent dictionary to hold the completed block numbers. This allows for thread-safe additions during parallel processing.
+var xl0 = new ConcurrentDictionary<uint, bool>();
+        
+// 1. Discover all subdirectories across the entire tree first
+// Add the root directory itself to the list so its files are checked too
+var allDirectories = Directory.EnumerateDirectories(_basePath, "*", SearchOption.AllDirectories)
+                              .Prepend(_basePath)
+                              .ToList(); 
+
+Console.WriteLine($"Discovered {allDirectories.Count:N0} total directories. Starting parallel file search...");
+
+// 2. Configure parallel options based on your hardware
+var options = new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount };
+
+// 3. Search each individual directory in parallel using the flattened list of directories
+Parallel.ForEach(allDirectories, options, currentDir =>
+{
+    try
+    {
+        // CRITICAL: Use TopDirectoryOnly here because the list is already flattened.
+        // This prevents different CPU threads from scanning the same subfolders redundantly.
+        foreach (var file in Directory.EnumerateFiles(currentDir, "*.*", SearchOption.TopDirectoryOnly))
+        {
+            // Process your file path string here
+        if (file.EndsWith("log", StringComparison.OrdinalIgnoreCase) && file.Contains("\\GapArray."))
+        {
+            var fd = file.IndexOf("\\GapArray.", StringComparison.OrdinalIgnoreCase);
+            var sd = file.IndexOf('.', fd + 1);
+            var td = file.IndexOf('.', sd + 1);
+            var intStr = file.Substring(sd + 1, td - (sd + 1));
+            if (uint.TryParse(intStr, out var intInt))
+            {
+                // Add the completed block number to the concurrent dictionary
+                if (!xl0.ContainsKey(intInt))
+                    xl0.TryAdd(intInt.ToString(), true);
+            }
+        }
+    }
+    catch (UnauthorizedAccessException) 
+    { 
+        // Silently skip system/locked folders to prevent the loop from crashing
+    }
+});
+        
+        or a watcher.
+        
+        using var watcher = new FileSystemWatcher(@"C:\Your\Massive\Directory");
+
+// 1. Maximize the OS buffer to prevent dropped events
+watcher.InternalBufferSize = 64 * 1024; 
+
+// 2. Narrow the scope to minimize data sent per event
+watcher.NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite;
+watcher.IncludeSubdirectories = true;
+
+// 3. Create a thread-safe, high-speed pipeline
+var fileEventsChannel = Channel.CreateUnbounded<string>(new UnboundedChannelOptions {
+    SingleWriter = true, // Optimized for the single watcher thread
+    SingleReader = true
+});
+
+watcher.Changed += (s, e) => fileEventsChannel.Writer.TryWrite(e.FullPath);
+watcher.Created += (s, e) => fileEventsChannel.Writer.TryWrite(e.FullPath);
+watcher.EnableRaisingEvents = true;
+
+// 4. Background consumer task to process changes without blocking the OS watcher
+Task.Run(async () =>
+{
+    await foreach (var filePath in fileEventsChannel.Reader.ReadAllAsync())
+    {
+        // Process your file changes safely here
+    }
+});
+         */
 
         //return xd;  // enable this to ignore previous work.
         if (string.IsNullOrWhiteSpace(_basePath))
@@ -413,7 +492,8 @@ internal static class ProgramClass
             if (!xd.Keys.Contains(intInt)) xd.TryAdd(intInt, true);
         }
 
-        Console.WriteLine($"Found Existing work. Files={xd.Count}. {DateTime.Now}");
+        var end = DateTime.Now;
+        Console.WriteLine($"Found Existing work. Files={xd.Count}. at {end} for duration={(end - start).TotalSeconds} seconds");
 
         return xd;
     }
@@ -709,11 +789,14 @@ internal static class ProgramClass
     private static void RefreshCompletedBlocksCache(ref Dictionary<uint, bool> xd, uint firstBlock, uint runBlock,
         uint lastBlock, uint minBlock, uint blockAssignmentSize)
     {
-        if (_getPreviousWorkTime > DateTime.Now)
-            //not time to try
-            return;
+        lock (GetPreviousWorkTimeLock)
+        {
+            if (_getPreviousWorkTime > DateTime.Now)
+                //not time to try
+                return;
 
-        _getPreviousWorkTime = DateTime.Now + GetPreviousWorkCadence;
+            _getPreviousWorkTime = DateTime.Now + GetPreviousWorkCadence;
+        }
         xd = LoadCompletedBlocks();
 
         if (_blockOffsetConfig <= 0)
