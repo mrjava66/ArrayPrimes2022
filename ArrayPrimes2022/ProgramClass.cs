@@ -130,13 +130,13 @@ internal static class ProgramClass
         //61, 67, 71, 73,
         //79, 83, 89,
         //97, 101, 103,
-        var dl = new[] { 2,
-            3, 5, 7, 11, 13, 17, 19,
-            23, 29, 31, 37, 41,
-            43, 47, 53, 59,
-            61, 67, 71, 73,
-            79, 83, 89,
-            97, 101, 103
+        var dl = new[] { 2, // the arrays don't have even numbers, so we don't need to include 2 in the anvil.
+            3, 5, 7, 11, 13, 17, 19, //Anvil0, we can put 7 primes in here without it being too big.  7 primes is 3*5*7*11*13*17*19=4,849,845.  4,849,845 * 9 = 43,648,605 bytes.  44MB is a reasonable size for an array.
+            23, 29, 31, 37, 41, //Anvil1, we can put 5 primes in here without it being too big.  5 primes is 23*29*31*37*41=31,367,009.  31,367,009 * 9 = 282,303,081 bytes.  282MB is a reasonable size for an array.
+            43, 47, 53, 59, //Anvil2, we can put 4 primes in here without it being too big.  4 primes is 43*47*53*59=6,319,667.  6,319,667 * 9 = 56,877,003 bytes.  57MB is a reasonable size for an array.
+            61, 67, 71, 73, //Anvil3, we can put 4 primes in here without it being too big.  4 primes is 61*67*71*73=21,182,921.  21,182,921 * 9 = 190,646,289 bytes.  191MB is a reasonable size for an array.
+            79, 83, 89, //Anvil4, we can put 3 primes in here without it being too big.  3 primes is 79*83*89=583,079.  583,079 * 9 = 5,247,711 bytes.  5MB is a reasonable size for an array.
+            97, 101, 103 //Anvil5, we can put 3 primes in here without it being too big.  3 primes is 97*101*103=1,009,291.  1,009,291 * 9 = 9,083,619 bytes.  9MB is a reasonable size for an array.
         };
 
         var taskBuildAnvil0 = Task.Factory.StartNew(() => BuildAnvilLayer(dl, 1, 7));
